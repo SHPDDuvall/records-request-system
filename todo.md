@@ -51,3 +51,9 @@
 - [x] Create dedicated staff login page with SHPD branding
 - [x] Require authentication before accessing staff dashboard
 - [x] Prepare for deployment to request.shakerpd.com
+
+## Email Notifications
+- [x] Set up SMTP email service with DreamHost
+- [x] Send confirmation email when request is submitted
+- [x] Send status update notifications when request status changes
+- [x] Create professional email templates with SHPD branding

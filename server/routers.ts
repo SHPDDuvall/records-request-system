@@ -25,6 +25,7 @@ import {
   getStaffAssignmentSummary
 } from "./db";
 import { notifyOwner } from "./_core/notification";
+import { sendRequestConfirmation, sendStatusUpdate } from "./email";
 
 // Helper to generate request number
 function generateRequestNumber(): string {
@@ -160,6 +161,22 @@ export const appRouter = router({
           console.error("Failed to send notification:", e);
         }
         
+        // Send confirmation email
+        try {
+          await sendRequestConfirmation({
+            to: input.requesterInfo.email,
+            fullName: input.requesterInfo.fullName,
+            requestNumber,
+            caseType: input.incidentDetails.caseType,
+            incidentDate: input.incidentDetails.incidentDate,
+            deliveryMethod: input.deliveryOptions.deliveryMethod === 'pickup' ? 'In-Person Pickup' 
+              : input.deliveryOptions.deliveryMethod === 'mail' ? 'Mail Delivery' 
+              : 'Email Delivery',
+          });
+        } catch (e) {
+          console.error("Failed to send confirmation email:", e);
+        }
+        
         return {
           success: true,
           requestNumber,
@@ -253,6 +270,14 @@ export const appRouter = router({
         estimatedReadyDate: z.string().optional(),
       }))
       .mutation(async ({ input, ctx }) => {
+        // Get the request first to get old status and email
+        const request = await getRequestById(input.id);
+        if (!request) {
+          throw new TRPCError({ code: 'NOT_FOUND', message: 'Request not found' });
+        }
+        
+        const oldStatus = request.status;
+        
         await updateRequestStatus(
           input.id, 
           input.status, 
@@ -268,6 +293,23 @@ export const appRouter = router({
           note: `Status updated to "${input.status}"${input.statusNotes ? `: ${input.statusNotes}` : ''}`,
           isInternal: true,
         });
+        
+        // Send status update email if status actually changed
+        if (oldStatus !== input.status) {
+          try {
+            await sendStatusUpdate({
+              to: request.email,
+              fullName: request.fullName,
+              requestNumber: request.requestNumber,
+              oldStatus,
+              newStatus: input.status,
+              statusNotes: input.statusNotes,
+              estimatedReadyDate: input.estimatedReadyDate || request.estimatedReadyDate || undefined,
+            });
+          } catch (e) {
+            console.error("Failed to send status update email:", e);
+          }
+        }
         
         return { success: true };
       }),
