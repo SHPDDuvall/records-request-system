@@ -226,6 +226,78 @@ export async function assignStaffToRequest(requestId: number, staffId: number) {
     .where(eq(policeReportRequests.id, requestId));
 }
 
+export async function getRequestsWithAssignments(filters?: {
+  staffId?: number;
+  status?: string;
+  limit?: number;
+  offset?: number;
+}) {
+  const db = await getDb();
+  if (!db) return { requests: [], total: 0 };
+  
+  const conditions = [];
+  
+  if (filters?.staffId) {
+    conditions.push(eq(policeReportRequests.assignedStaffId, filters.staffId));
+  }
+  
+  if (filters?.status && filters.status !== 'all') {
+    conditions.push(eq(policeReportRequests.status, filters.status as any));
+  }
+  
+  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+  
+  // Get total count
+  const countResult = await db.select({ count: sql<number>`count(*)` })
+    .from(policeReportRequests)
+    .where(whereClause);
+  const total = countResult[0]?.count ?? 0;
+  
+  // Get paginated results with staff info
+  const requests = await db.select({
+    id: policeReportRequests.id,
+    requestNumber: policeReportRequests.requestNumber,
+    fullName: policeReportRequests.fullName,
+    email: policeReportRequests.email,
+    caseType: policeReportRequests.caseType,
+    incidentDate: policeReportRequests.incidentDate,
+    status: policeReportRequests.status,
+    assignedStaffId: policeReportRequests.assignedStaffId,
+    createdAt: policeReportRequests.createdAt,
+    assignedStaffName: users.name,
+    assignedStaffEmail: users.email,
+  })
+    .from(policeReportRequests)
+    .leftJoin(users, eq(policeReportRequests.assignedStaffId, users.id))
+    .where(whereClause)
+    .orderBy(desc(policeReportRequests.createdAt))
+    .limit(filters?.limit || 50)
+    .offset(filters?.offset || 0);
+  
+  return { requests, total };
+}
+
+export async function getStaffAssignmentSummary() {
+  const db = await getDb();
+  if (!db) return [];
+  
+  // Get count of requests per staff member
+  const result = await db.select({
+    staffId: users.id,
+    staffName: users.name,
+    staffEmail: users.email,
+    totalAssigned: sql<number>`count(${policeReportRequests.id})`,
+    pendingCount: sql<number>`sum(case when ${policeReportRequests.status} = 'pending' then 1 else 0 end)`,
+    processingCount: sql<number>`sum(case when ${policeReportRequests.status} = 'processing' then 1 else 0 end)`,
+  })
+    .from(users)
+    .leftJoin(policeReportRequests, eq(users.id, policeReportRequests.assignedStaffId))
+    .where(or(eq(users.role, 'admin'), eq(users.role, 'staff')))
+    .groupBy(users.id, users.name, users.email);
+  
+  return result;
+}
+
 export async function getRequestStats() {
   const db = await getDb();
   if (!db) return { pending: 0, processing: 0, ready: 0, completed: 0, denied: 0, total: 0 };

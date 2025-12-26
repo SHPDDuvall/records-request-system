@@ -21,15 +21,22 @@ import {
 } from "@/components/ui/sidebar";
 import { getLoginUrl } from "@/const";
 import { useIsMobile } from "@/hooks/useMobile";
-import { LayoutDashboard, LogOut, PanelLeft, FileText, Home, Shield } from "lucide-react";
+import { LayoutDashboard, LogOut, PanelLeft, FileText, Home, Shield, Users } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
 import { Button } from "./ui/button";
 
-const menuItems = [
+const baseMenuItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/staff" },
   { icon: FileText, label: "All Requests", path: "/staff/requests" },
+];
+
+const adminMenuItems = [
+  { icon: Users, label: "Staff Assignments", path: "/staff/assignments" },
+];
+
+const bottomMenuItems = [
   { icon: Home, label: "Public Site", path: "/" },
 ];
 
@@ -113,8 +120,15 @@ function DashboardLayoutContent({
   const isCollapsed = state === "collapsed";
   const [isResizing, setIsResizing] = useState(false);
   const sidebarRef = useRef<HTMLDivElement>(null);
-  const activeMenuItem = menuItems.find(item => item.path === location);
   const isMobile = useIsMobile();
+  
+  // Build menu items based on user role
+  const menuItems = [
+    ...baseMenuItems,
+    ...(user?.role === 'admin' ? adminMenuItems : []),
+    ...bottomMenuItems,
+  ];
+  const activeMenuItem = menuItems.find(item => item.path === location);
 
   useEffect(() => {
     if (isCollapsed) {
@@ -171,9 +185,9 @@ function DashboardLayoutContent({
               </button>
               {!isCollapsed ? (
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-semibold tracking-tight truncate">
-                    <Shield className="inline-block w-4 h-4 mr-2" />
-                    Records Staff
+                  <img src="/shpd-logo.png" alt="SHPD" className="w-8 h-10 object-contain" />
+                  <span className="font-semibold tracking-tight truncate text-sm">
+                    SHPD Records
                   </span>
                 </div>
               ) : null}

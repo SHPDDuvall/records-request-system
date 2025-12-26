@@ -20,7 +20,9 @@ import {
   createFileAttachment,
   getAttachmentsByRequestId,
   deleteFileAttachment,
-  getAllStaff
+  getAllStaff,
+  getRequestsWithAssignments,
+  getStaffAssignmentSummary
 } from "./db";
 import { notifyOwner } from "./_core/notification";
 
@@ -316,6 +318,52 @@ export const appRouter = router({
     getAllStaff: staffProcedure.query(async () => {
       return getAllStaff();
     }),
+  }),
+
+  // Admin-only procedures
+  admin: router({
+    // Get staff assignment summary
+    getStaffAssignments: adminProcedure.query(async () => {
+      return getStaffAssignmentSummary();
+    }),
+
+    // Get requests with assignment info (for admin view)
+    getRequestsWithAssignments: adminProcedure
+      .input(z.object({
+        staffId: z.number().optional(),
+        status: z.string().optional(),
+        limit: z.number().min(1).max(100).default(50),
+        offset: z.number().min(0).default(0),
+      }).optional())
+      .query(async ({ input }) => {
+        return getRequestsWithAssignments(input);
+      }),
+
+    // Assign staff to request (admin only)
+    assignStaffToRequest: adminProcedure
+      .input(z.object({
+        requestId: z.number(),
+        staffId: z.number().nullable(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        await assignStaffToRequest(input.requestId, input.staffId as any);
+        
+        // Add a note about the assignment
+        const staffList = await getAllStaff();
+        const assignedStaff = staffList.find(s => s.id === input.staffId);
+        
+        await createRequestNote({
+          requestId: input.requestId,
+          staffId: ctx.user.id,
+          staffName: ctx.user.name || 'Admin',
+          note: input.staffId 
+            ? `Request assigned to ${assignedStaff?.name || 'staff member'}` 
+            : 'Request unassigned',
+          isInternal: true,
+        });
+        
+        return { success: true };
+      }),
   }),
 });
 

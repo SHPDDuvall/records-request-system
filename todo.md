@@ -35,3 +35,9 @@
 
 ## Bug Fixes
 - [x] Fix tab styling to only show bottom border when active (not sides or top)
+
+## New Features
+- [x] Admin can view/manage staff assignments for requests
+- [x] Staff assignment list showing who is assigned to what request
+- [x] Ensure dashboard is properly secured (role-based access)
+- [x] Brand for Shaker Heights Police Department with logo patch

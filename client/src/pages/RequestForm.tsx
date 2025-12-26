@@ -327,7 +327,7 @@ export default function RequestForm() {
       </div>
 
       <FormField label="Street Address" required error={touched.streetAddress ? errors.streetAddress : undefined}>
-        <Input value={requesterInfo.streetAddress} onChange={(e) => handleRequesterChange("streetAddress", e.target.value)} onBlur={() => handleBlur("streetAddress")} className={inputClasses(!!errors.streetAddress && !!touched.streetAddress)} placeholder="123 Main Street, Apt 4B" />
+        <Input value={requesterInfo.streetAddress} onChange={(e) => handleRequesterChange("streetAddress", e.target.value)} onBlur={() => handleBlur("streetAddress")} className={inputClasses(!!errors.streetAddress && !!touched.streetAddress)} placeholder="3355 Lee Road, Apt 4B" />
       </FormField>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

@@ -8,6 +8,7 @@ import Home from "./pages/Home";
 import StaffDashboard from "./pages/StaffDashboard";
 import StaffRequests from "./pages/StaffRequests";
 import RequestDetail from "./pages/RequestDetail";
+import StaffAssignments from "./pages/StaffAssignments";
 
 function Router() {
   return (
@@ -19,6 +20,7 @@ function Router() {
       <Route path="/staff" component={StaffDashboard} />
       <Route path="/staff/requests" component={StaffRequests} />
       <Route path="/staff/requests/:id" component={RequestDetail} />
+      <Route path="/staff/assignments" component={StaffAssignments} />
       
       {/* Fallback */}
       <Route path="/404" component={NotFound} />

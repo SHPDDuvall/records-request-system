@@ -22,12 +22,14 @@ export default function Home() {
         <div className="max-w-6xl mx-auto px-4 py-6 sm:py-8">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4 sm:gap-6">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/10 flex items-center justify-center">
-                <Shield className="w-10 h-10 sm:w-12 sm:h-12" />
-              </div>
+              <img 
+                src="/shpd-logo.png" 
+                alt="Shaker Heights Police Department" 
+                className="w-16 h-20 sm:w-20 sm:h-24 object-contain"
+              />
               <div>
                 <h1 className="text-xl sm:text-2xl md:text-3xl font-bold">Police Report Request</h1>
-                <p className="text-primary-foreground/80 text-sm sm:text-base mt-1">City Police Department - Records Division</p>
+                <p className="text-primary-foreground/80 text-sm sm:text-base mt-1">Shaker Heights Police Department - Records Division</p>
               </div>
             </div>
             <div className="hidden sm:flex items-center gap-4">
@@ -166,7 +168,7 @@ export default function Home() {
                   </div>
                   <div>
                     <p className="font-medium">Phone</p>
-                    <p className="text-sm text-muted-foreground">(555) 123-4567</p>
+                    <p className="text-sm text-muted-foreground">(216) 491-1200</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
@@ -175,7 +177,7 @@ export default function Home() {
                   </div>
                   <div>
                     <p className="font-medium">Email</p>
-                    <p className="text-sm text-muted-foreground">records@police.gov</p>
+                    <p className="text-sm text-muted-foreground">records@shakeronline.com</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
@@ -198,8 +200,8 @@ export default function Home() {
         <div className="max-w-6xl mx-auto px-4 py-8">
           <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
             <div className="text-center sm:text-left">
-              <p className="font-semibold text-background">City Police Department</p>
-              <p className="text-sm">123 Main Street, City, State 12345</p>
+              <p className="font-semibold text-background">Shaker Heights Police Department</p>
+              <p className="text-sm">3355 Lee Road, Shaker Heights, OH 44120</p>
             </div>
             <div className="flex gap-6 text-sm">
               <a href="#" className="hover:text-background transition-colors">Privacy Policy</a>
@@ -208,7 +210,7 @@ export default function Home() {
             </div>
           </div>
           <div className="mt-6 pt-6 border-t border-background/20 text-center text-sm">
-            <p>&copy; {new Date().getFullYear()} City Police Department. All rights reserved.</p>
+            <p>&copy; {new Date().getFullYear()} Shaker Heights Police Department. All rights reserved.</p>
           </div>
         </div>
       </footer>
