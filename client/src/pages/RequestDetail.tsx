@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import { 
   ArrowLeft, User, Mail, Phone, MapPin, Calendar, FileText, 
   Truck, Clock, Video, MessageSquare, Plus, Check, Loader2,
-  AlertCircle, Edit, Save
+  AlertCircle, Edit, Save, Printer
 } from "lucide-react";
 import { Link } from "wouter";
 import { REQUEST_STATUSES, CASE_TYPES, DELIVERY_METHODS, VIDEO_TYPES, RELATIONSHIP_OPTIONS } from "../../../shared/constants";
@@ -174,8 +174,23 @@ export default function RequestDetail() {
   return (
     <DashboardLayout>
       <div className="space-y-6">
+        {/* Print Header - Only visible when printing */}
+        <div className="hidden print:block mb-6 pb-4 border-b-2 border-gray-300">
+          <div className="flex items-center gap-4">
+            <img src="/shpd-logo.png" alt="SHPD" className="w-16 h-20 object-contain" />
+            <div className="flex-1">
+              <h1 className="text-xl font-bold">Shaker Heights Police Department</h1>
+              <p className="text-sm text-gray-600">Records Division - Request Detail</p>
+              <p className="text-xs text-gray-500 mt-1">3355 Lee Road, Shaker Heights, OH 44120 | (216) 491-1200</p>
+            </div>
+            <div className="text-right text-sm text-gray-600">
+              <p>Printed: {new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}</p>
+            </div>
+          </div>
+        </div>
+
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 print:hidden">
           <div className="flex items-center gap-4">
             <Link href="/staff/requests">
               <Button variant="ghost" size="icon">
@@ -189,6 +204,22 @@ export default function RequestDetail() {
           </div>
           <div className="flex items-center gap-2">
             {getStatusBadge(request.status)}
+            <Button variant="outline" size="sm" onClick={() => window.print()}>
+              <Printer className="w-4 h-4 mr-2" />
+              Print
+            </Button>
+          </div>
+        </div>
+
+        {/* Print-only header info */}
+        <div className="hidden print:flex print:items-center print:justify-between print:mb-4 print:pb-2 print:border-b print:border-gray-200">
+          <div>
+            <p className="text-sm text-gray-600">Request Number</p>
+            <p className="text-lg font-mono font-bold">{request.requestNumber}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-sm text-gray-600">Status</p>
+            <p className="text-lg font-bold">{REQUEST_STATUSES.find(s => s.value === request.status)?.label || request.status}</p>
           </div>
         </div>
 
@@ -322,7 +353,7 @@ export default function RequestDetail() {
                     <MessageSquare className="w-5 h-5" />
                     Internal Notes
                   </CardTitle>
-                  <Button variant="outline" size="sm" onClick={() => setIsAddingNote(true)}>
+                  <Button variant="outline" size="sm" onClick={() => setIsAddingNote(true)} className="print:hidden">
                     <Plus className="w-4 h-4 mr-1" />
                     Add Note
                   </Button>
@@ -368,8 +399,8 @@ export default function RequestDetail() {
             </Card>
           </div>
 
-          {/* Sidebar */}
-          <div className="space-y-6">
+          {/* Sidebar - hidden when printing */}
+          <div className="space-y-6 print:hidden">
             {/* Status Update */}
             <Card>
               <CardHeader>

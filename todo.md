@@ -41,3 +41,8 @@
 - [x] Staff assignment list showing who is assigned to what request
 - [x] Ensure dashboard is properly secured (role-based access)
 - [x] Brand for Shaker Heights Police Department with logo patch
+
+## Print & Export Features
+- [x] Print functionality for public status lookup page
+- [x] PDF export for staff reports with filtering options (CSV export)
+- [x] Printable request detail view for staff
