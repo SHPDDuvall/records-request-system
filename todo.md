@@ -46,3 +46,8 @@
 - [x] Print functionality for public status lookup page
 - [x] PDF export for staff reports with filtering options (CSV export)
 - [x] Printable request detail view for staff
+
+## Staff Login & Deployment
+- [x] Create dedicated staff login page with SHPD branding
+- [x] Require authentication before accessing staff dashboard
+- [x] Prepare for deployment to request.shakerpd.com

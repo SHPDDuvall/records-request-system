@@ -37,12 +37,10 @@ export default function Home() {
                 <Link href="/staff">
                   <Button variant="secondary">Staff Dashboard</Button>
                 </Link>
-              ) : isAuthenticated ? (
-                <span className="text-sm text-primary-foreground/80">Welcome, {user?.name}</span>
               ) : (
-                <a href={getLoginUrl()}>
-                  <Button variant="secondary">Staff Login</Button>
-                </a>
+                <Link href="/staff/login">
+                  <Button variant="secondary">Staff Dashboard</Button>
+                </Link>
               )}
             </div>
           </div>
@@ -74,16 +72,14 @@ export default function Home() {
       </div>
 
       {/* Mobile Staff Link */}
-      {isStaff && (
-        <div className="sm:hidden bg-muted border-b px-4 py-2">
-          <Link href="/staff">
-            <Button variant="outline" size="sm" className="w-full">
-              <Building className="w-4 h-4 mr-2" />
-              Go to Staff Dashboard
-            </Button>
-          </Link>
-        </div>
-      )}
+      <div className="sm:hidden bg-muted border-b px-4 py-2">
+        <Link href={isStaff ? "/staff" : "/staff/login"}>
+          <Button variant="outline" size="sm" className="w-full">
+            <Building className="w-4 h-4 mr-2" />
+            {isStaff ? "Go to Staff Dashboard" : "Staff Dashboard"}
+          </Button>
+        </Link>
+      </div>
 
       {/* Main Content */}
       <main>

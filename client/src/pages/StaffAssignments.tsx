@@ -30,9 +30,11 @@ export default function StaffAssignments() {
   const [selectedRequestId, setSelectedRequestId] = useState<number | null>(null);
   const [assignToStaffId, setAssignToStaffId] = useState<string>("");
 
-  // Redirect if not admin
+  // Redirect to login if not authenticated, or to staff dashboard if not admin
   useEffect(() => {
-    if (!authLoading && (!isAuthenticated || user?.role !== "admin")) {
+    if (!authLoading && !isAuthenticated) {
+      navigate("/staff/login");
+    } else if (!authLoading && isAuthenticated && user?.role !== "admin") {
       navigate("/staff");
     }
   }, [authLoading, isAuthenticated, user, navigate]);

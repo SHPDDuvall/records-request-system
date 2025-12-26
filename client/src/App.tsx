@@ -5,6 +5,7 @@ import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
+import StaffLogin from "./pages/StaffLogin";
 import StaffDashboard from "./pages/StaffDashboard";
 import StaffRequests from "./pages/StaffRequests";
 import RequestDetail from "./pages/RequestDetail";
@@ -16,7 +17,10 @@ function Router() {
       {/* Public Routes */}
       <Route path="/" component={Home} />
       
-      {/* Staff Routes */}
+      {/* Staff Login */}
+      <Route path="/staff/login" component={StaffLogin} />
+      
+      {/* Staff Routes (protected) */}
       <Route path="/staff" component={StaffDashboard} />
       <Route path="/staff/requests" component={StaffRequests} />
       <Route path="/staff/requests/:id" component={RequestDetail} />

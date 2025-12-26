@@ -18,10 +18,12 @@ export default function StaffDashboard() {
   const [, navigate] = useLocation();
   const { user, loading: authLoading, isAuthenticated } = useAuth();
 
-  // Redirect if not staff
+  // Redirect to login if not authenticated or not staff
   useEffect(() => {
-    if (!authLoading && (!isAuthenticated || (user?.role !== "admin" && user?.role !== "staff"))) {
-      navigate("/");
+    if (!authLoading && !isAuthenticated) {
+      navigate("/staff/login");
+    } else if (!authLoading && isAuthenticated && user?.role !== "admin" && user?.role !== "staff") {
+      navigate("/staff/login");
     }
   }, [authLoading, isAuthenticated, user, navigate]);
 
