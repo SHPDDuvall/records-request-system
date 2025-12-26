@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/sidebar";
 import { getLoginUrl } from "@/const";
 import { useIsMobile } from "@/hooks/useMobile";
-import { LayoutDashboard, LogOut, PanelLeft, FileText, Home, Shield, Users } from "lucide-react";
+import { LayoutDashboard, LogOut, PanelLeft, FileText, Home, Shield, Users, BarChart3 } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
@@ -30,6 +30,7 @@ import { Button } from "./ui/button";
 const baseMenuItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/staff" },
   { icon: FileText, label: "All Requests", path: "/staff/requests" },
+  { icon: BarChart3, label: "Reports", path: "/staff/reports" },
 ];
 
 const adminMenuItems = [

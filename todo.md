@@ -57,3 +57,20 @@
 - [x] Send confirmation email when request is submitted
 - [x] Send status update notifications when request status changes
 - [x] Create professional email templates with SHPD branding
+
+## File Upload Capability
+- [x] Allow requesters to upload supporting documents (ID, authorization letters)
+- [x] Allow staff to upload completed reports for download
+- [x] Store files in S3 with metadata in database
+- [x] Display uploaded files in request detail view
+
+## Bulk Status Updates
+- [x] Add checkbox selection to requests list
+- [x] Implement bulk status update action
+- [x] Update multiple requests simultaneously
+
+## Reporting & Analytics
+- [x] Create reports page with request volume trends
+- [x] Show average processing times
+- [x] Display staff workload metrics
+- [x] Add charts and visualizations

@@ -26,6 +26,8 @@ import {
 } from "./db";
 import { notifyOwner } from "./_core/notification";
 import { sendRequestConfirmation, sendStatusUpdate } from "./email";
+import { storagePut } from "./storage";
+import { nanoid } from "nanoid";
 
 // Helper to generate request number
 function generateRequestNumber(): string {
@@ -360,6 +362,203 @@ export const appRouter = router({
     getAllStaff: staffProcedure.query(async () => {
       return getAllStaff();
     }),
+
+    // Upload file attachment
+    uploadFile: staffProcedure
+      .input(z.object({
+        requestId: z.number(),
+        fileName: z.string(),
+        fileData: z.string(), // base64 encoded
+        fileType: z.string(),
+        fileSize: z.number(),
+        description: z.string().optional(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        // Decode base64 and upload to S3
+        const buffer = Buffer.from(input.fileData, 'base64');
+        const fileKey = `requests/${input.requestId}/staff/${nanoid()}-${input.fileName}`;
+        
+        const { url } = await storagePut(fileKey, buffer, input.fileType);
+        
+        await createFileAttachment({
+          requestId: input.requestId,
+          fileName: input.fileName,
+          fileKey,
+          fileUrl: url,
+          fileType: input.fileType,
+          fileSize: input.fileSize,
+          uploadedBy: ctx.user.name || 'Staff',
+          uploadType: 'staff',
+          description: input.description,
+        });
+        
+        // Add note about file upload
+        await createRequestNote({
+          requestId: input.requestId,
+          staffId: ctx.user.id,
+          staffName: ctx.user.name || 'Staff',
+          note: `Uploaded file: ${input.fileName}${input.description ? ` - ${input.description}` : ''}`,
+          isInternal: true,
+        });
+        
+        return { success: true, url };
+      }),
+
+    // Delete file attachment
+    deleteFile: staffProcedure
+      .input(z.object({
+        id: z.number(),
+        requestId: z.number(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        await deleteFileAttachment(input.id);
+        
+        await createRequestNote({
+          requestId: input.requestId,
+          staffId: ctx.user.id,
+          staffName: ctx.user.name || 'Staff',
+          note: 'Deleted a file attachment',
+          isInternal: true,
+        });
+        
+        return { success: true };
+      }),
+
+    // Bulk update status
+    bulkUpdateStatus: staffProcedure
+      .input(z.object({
+        requestIds: z.array(z.number()).min(1),
+        status: z.enum(["pending", "processing", "ready", "completed", "denied"]),
+        statusNotes: z.string().optional(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        const results = [];
+        
+        for (const id of input.requestIds) {
+          try {
+            const request = await getRequestById(id);
+            if (!request) continue;
+            
+            const oldStatus = request.status;
+            
+            await updateRequestStatus(id, input.status, input.statusNotes);
+            
+            await createRequestNote({
+              requestId: id,
+              staffId: ctx.user.id,
+              staffName: ctx.user.name || 'Staff',
+              note: `Bulk status update to "${input.status}"${input.statusNotes ? `: ${input.statusNotes}` : ''}`,
+              isInternal: true,
+            });
+            
+            // Send email notification if status changed
+            if (oldStatus !== input.status) {
+              try {
+                await sendStatusUpdate({
+                  to: request.email,
+                  fullName: request.fullName,
+                  requestNumber: request.requestNumber,
+                  oldStatus,
+                  newStatus: input.status,
+                  statusNotes: input.statusNotes,
+                });
+              } catch (e) {
+                console.error("Failed to send status update email:", e);
+              }
+            }
+            
+            results.push({ id, success: true });
+          } catch (e) {
+            results.push({ id, success: false, error: String(e) });
+          }
+        }
+        
+        return { success: true, results, updated: results.filter(r => r.success).length };
+      }),
+
+    // Get analytics data
+    getAnalytics: staffProcedure
+      .input(z.object({
+        startDate: z.string().optional(),
+        endDate: z.string().optional(),
+      }).optional())
+      .query(async ({ input }) => {
+        const stats = await getRequestStats();
+        const allRequests = await getAllRequests({ limit: 1000, offset: 0 });
+        const requests = allRequests.requests;
+        
+        // Calculate processing times (in days)
+        const completedRequests = requests.filter(r => r.status === 'completed');
+        const processingTimes = completedRequests.map(r => {
+          const created = new Date(r.createdAt);
+          const updated = new Date(r.updatedAt);
+          return Math.ceil((updated.getTime() - created.getTime()) / (1000 * 60 * 60 * 24));
+        });
+        const avgProcessingTime = processingTimes.length > 0 
+          ? Math.round(processingTimes.reduce((a, b) => a + b, 0) / processingTimes.length) 
+          : 0;
+        
+        // Requests by month (last 6 months)
+        const now = new Date();
+        const monthlyData = [];
+        for (let i = 5; i >= 0; i--) {
+          const monthStart = new Date(now.getFullYear(), now.getMonth() - i, 1);
+          const monthEnd = new Date(now.getFullYear(), now.getMonth() - i + 1, 0);
+          const monthName = monthStart.toLocaleString('default', { month: 'short' });
+          
+          const monthRequests = requests.filter(r => {
+            const created = new Date(r.createdAt);
+            return created >= monthStart && created <= monthEnd;
+          });
+          
+          monthlyData.push({
+            month: monthName,
+            total: monthRequests.length,
+            completed: monthRequests.filter(r => r.status === 'completed').length,
+            pending: monthRequests.filter(r => r.status === 'pending').length,
+          });
+        }
+        
+        // Requests by case type
+        const caseTypes: Record<string, number> = {};
+        requests.forEach(r => {
+          caseTypes[r.caseType] = (caseTypes[r.caseType] || 0) + 1;
+        });
+        const caseTypeData = Object.entries(caseTypes)
+          .map(([type, count]) => ({ type, count }))
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 10);
+        
+        // Staff workload
+        const staffList = await getAllStaff();
+        const staffWorkload = staffList.map(staff => {
+          const assigned = requests.filter(r => r.assignedStaffId === staff.id);
+          return {
+            id: staff.id,
+            name: staff.name || 'Unknown',
+            total: assigned.length,
+            pending: assigned.filter(r => r.status === 'pending').length,
+            processing: assigned.filter(r => r.status === 'processing').length,
+            completed: assigned.filter(r => r.status === 'completed').length,
+          };
+        }).filter(s => s.total > 0);
+        
+        // Delivery method breakdown
+        const deliveryMethods: Record<string, number> = {};
+        requests.forEach(r => {
+          deliveryMethods[r.deliveryMethod] = (deliveryMethods[r.deliveryMethod] || 0) + 1;
+        });
+        
+        return {
+          stats,
+          avgProcessingTime,
+          monthlyData,
+          caseTypeData,
+          staffWorkload,
+          deliveryMethods,
+          totalRequests: requests.length,
+        };
+      }),
   }),
 
   // Admin-only procedures

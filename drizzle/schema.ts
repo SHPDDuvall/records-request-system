@@ -131,6 +131,8 @@ export const fileAttachments = mysqlTable("file_attachments", {
   fileType: varchar("fileType", { length: 100 }).notNull(),
   fileSize: int("fileSize").notNull(),
   uploadedBy: varchar("uploadedBy", { length: 255 }),
+  uploadType: mysqlEnum("uploadType", ["requester", "staff"]).default("requester").notNull(),
+  description: varchar("description", { length: 500 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 

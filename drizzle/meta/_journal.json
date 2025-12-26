@@ -15,6 +15,13 @@
       "when": 1766722237108,
       "tag": "0001_skinny_tombstone",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1766725934928,
+      "tag": "0002_open_otto_octavius",
+      "breakpoints": true
     }
   ]
 }

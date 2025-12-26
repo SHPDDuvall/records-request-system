@@ -10,9 +10,13 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { toast } from "sonner";
 import { 
   Search, Filter, ChevronLeft, ChevronRight, FileText, 
-  Calendar, User, Loader2, Eye, Video, Printer, Download
+  Calendar, User, Loader2, Eye, Video, Printer, Download, CheckSquare
 } from "lucide-react";
 import { Link } from "wouter";
 import { REQUEST_STATUSES, CASE_TYPES } from "../../../shared/constants";
@@ -22,6 +26,7 @@ export default function StaffRequests() {
   const searchString = useSearch();
   const { user, loading: authLoading, isAuthenticated } = useAuth();
   const printRef = useRef<HTMLDivElement>(null);
+  const utils = trpc.useUtils();
 
   // Parse URL params
   const urlParams = new URLSearchParams(searchString);
@@ -35,6 +40,12 @@ export default function StaffRequests() {
   const [isExporting, setIsExporting] = useState(false);
   const pageSize = 20;
 
+  // Bulk selection state
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
+  const [bulkStatus, setBulkStatus] = useState<string>("processing");
+  const [bulkNotes, setBulkNotes] = useState("");
+
   // Debounce search
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(searchQuery), 300);
@@ -44,6 +55,7 @@ export default function StaffRequests() {
   // Reset page when filters change
   useEffect(() => {
     setPage(0);
+    setSelectedIds([]);
   }, [statusFilter, debouncedSearch]);
 
   // Redirect to login if not authenticated or not staff
@@ -70,79 +82,93 @@ export default function StaffRequests() {
     {
       status: statusFilter === "all" ? undefined : statusFilter,
       search: debouncedSearch || undefined,
-      limit: 1000, // Get up to 1000 records for export
+      limit: 1000,
       offset: 0,
     },
-    { enabled: false } // Only fetch when explicitly triggered
+    { enabled: false }
   );
+
+  const bulkUpdateMutation = trpc.staff.bulkUpdateStatus.useMutation({
+    onSuccess: (data) => {
+      toast.success(`Updated ${data.updated} request(s) successfully`);
+      utils.staff.getAllRequests.invalidate();
+      setSelectedIds([]);
+      setBulkDialogOpen(false);
+      setBulkNotes("");
+    },
+    onError: (error) => {
+      toast.error(`Failed to update: ${error.message}`);
+    },
+  });
 
   const handlePrint = () => {
     window.print();
   };
 
-  const handleExportCSV = async () => {
+  const handleExport = async () => {
     setIsExporting(true);
     try {
       const result = await exportQuery.refetch();
-      const data = result.data?.requests || [];
+      const requests = result.data?.requests || [];
       
-      if (data.length === 0) {
-        alert("No records to export");
-        return;
-      }
-
-      // Create CSV content
       const headers = [
-        "Request Number",
-        "Full Name",
-        "Email",
-        "Phone",
-        "Case Type",
-        "Report Number",
-        "Incident Date",
-        "Delivery Method",
-        "Status",
-        "Submitted Date",
-        "Estimated Ready Date",
-        "Status Notes"
+        "Request #", "Status", "Full Name", "Email", "Phone",
+        "Case Type", "Incident Date", "Delivery Method", "Created At"
       ];
-
-      const rows = data.map(request => [
-        request.requestNumber,
-        request.fullName,
-        request.email,
-        request.phone || "",
-        getCaseTypeLabel(request.caseType),
-        request.reportNumber || "",
-        formatDateForExport(request.incidentDate),
-        request.deliveryMethod,
-        REQUEST_STATUSES.find(s => s.value === request.status)?.label || request.status,
-        formatDateForExport(request.createdAt),
-        request.estimatedReadyDate ? formatDateForExport(request.estimatedReadyDate) : "",
-        request.statusNotes || ""
-      ]);
-
+      
       const csvContent = [
         headers.join(","),
-        ...rows.map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+        ...requests.map(r => [
+          r.requestNumber,
+          r.status,
+          `"${r.fullName}"`,
+          r.email,
+          r.phone,
+          r.caseType,
+          r.incidentDate,
+          r.deliveryMethod,
+          new Date(r.createdAt).toLocaleDateString()
+        ].join(","))
       ].join("\n");
-
-      // Download CSV
-      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-      const link = document.createElement("a");
+      
+      const blob = new Blob([csvContent], { type: "text/csv" });
       const url = URL.createObjectURL(blob);
-      link.setAttribute("href", url);
-      link.setAttribute("download", `shpd-requests-${new Date().toISOString().split("T")[0]}.csv`);
-      link.style.visibility = "hidden";
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `requests-${statusFilter}-${new Date().toISOString().split('T')[0]}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      
+      toast.success("Export completed");
     } catch (error) {
-      console.error("Export failed:", error);
-      alert("Failed to export data. Please try again.");
+      toast.error("Export failed");
     } finally {
       setIsExporting(false);
     }
+  };
+
+  const handleSelectAll = () => {
+    const currentIds = requests.map(r => r.id);
+    if (selectedIds.length === currentIds.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(currentIds);
+    }
+  };
+
+  const handleSelectOne = (id: number) => {
+    setSelectedIds(prev => 
+      prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
+    );
+  };
+
+  const handleBulkUpdate = () => {
+    if (selectedIds.length === 0) return;
+    bulkUpdateMutation.mutate({
+      requestIds: selectedIds,
+      status: bulkStatus as any,
+      statusNotes: bulkNotes || undefined,
+    });
   };
 
   if (authLoading) {
@@ -162,277 +188,271 @@ export default function StaffRequests() {
   const totalPages = Math.ceil(total / pageSize);
 
   const getStatusBadge = (status: string) => {
-    const statusInfo = REQUEST_STATUSES.find(s => s.value === status);
+    const statusConfig = REQUEST_STATUSES.find(s => s.value === status);
+    const colorMap: Record<string, string> = {
+      pending: "bg-amber-100 text-amber-800 border-amber-200",
+      processing: "bg-blue-100 text-blue-800 border-blue-200",
+      ready: "bg-green-100 text-green-800 border-green-200",
+      completed: "bg-slate-100 text-slate-800 border-slate-200",
+      denied: "bg-red-100 text-red-800 border-red-200",
+    };
     return (
-      <Badge className={statusInfo?.color || "bg-gray-100 text-gray-800"}>
-        {statusInfo?.label || status}
+      <Badge variant="outline" className={colorMap[status] || ""}>
+        {statusConfig?.label || status}
       </Badge>
     );
   };
 
-  const getCaseTypeLabel = (caseType: string) => {
-    return CASE_TYPES.find(t => t.value === caseType)?.label || caseType;
-  };
-
-  const formatDate = (date: Date | string) => {
-    const d = typeof date === "string" ? new Date(date) : date;
-    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  };
-
-  const formatDateForExport = (date: Date | string) => {
-    const d = typeof date === "string" ? new Date(date) : date;
-    return d.toISOString().split("T")[0];
-  };
-
-  const getFilterDescription = () => {
-    const parts = [];
-    if (statusFilter !== "all") {
-      const statusLabel = REQUEST_STATUSES.find(s => s.value === statusFilter)?.label || statusFilter;
-      parts.push(`Status: ${statusLabel}`);
-    }
-    if (debouncedSearch) {
-      parts.push(`Search: "${debouncedSearch}"`);
-    }
-    return parts.length > 0 ? parts.join(" | ") : "All Requests";
-  };
-
   return (
     <DashboardLayout>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="print:hidden">
-          <h1 className="text-2xl font-bold">All Requests</h1>
-          <p className="text-muted-foreground">Manage police report requests</p>
+      <div ref={printRef}>
+        {/* Print Header */}
+        <div className="hidden print:block mb-6">
+          <div className="flex items-center gap-4 mb-4">
+            <img src="/shpd-logo.png" alt="SHPD" className="w-16 h-20 object-contain" />
+            <div>
+              <h1 className="text-2xl font-bold">Shaker Heights Police Department</h1>
+              <p className="text-muted-foreground">Records Request Report</p>
+            </div>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Generated: {new Date().toLocaleString()} | 
+            Filter: {statusFilter === "all" ? "All Statuses" : REQUEST_STATUSES.find(s => s.value === statusFilter)?.label}
+            {debouncedSearch && ` | Search: "${debouncedSearch}"`}
+          </p>
+        </div>
+
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 print:hidden">
+          <div>
+            <h1 className="text-2xl font-bold">All Requests</h1>
+            <p className="text-muted-foreground">Manage and process police report requests</p>
+          </div>
+          <div className="flex gap-2">
+            {selectedIds.length > 0 && (
+              <Button onClick={() => setBulkDialogOpen(true)} variant="default">
+                <CheckSquare className="w-4 h-4 mr-2" />
+                Update {selectedIds.length} Selected
+              </Button>
+            )}
+            <Button onClick={handlePrint} variant="outline">
+              <Printer className="w-4 h-4 mr-2" />
+              Print
+            </Button>
+            <Button onClick={handleExport} variant="outline" disabled={isExporting}>
+              {isExporting ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Download className="w-4 h-4 mr-2" />
+              )}
+              Export CSV
+            </Button>
+          </div>
         </div>
 
         {/* Filters */}
-        <Card className="print:hidden">
+        <Card className="mb-6 print:hidden">
           <CardContent className="pt-6">
             <div className="flex flex-col sm:flex-row gap-4">
-              <div className="flex-1">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search by request number, name, or email..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-10"
-                  />
-                </div>
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search by request #, name, or email..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-10"
+                />
               </div>
-              <div className="w-full sm:w-48">
-                <Select value={statusFilter} onValueChange={setStatusFilter}>
-                  <SelectTrigger>
-                    <Filter className="w-4 h-4 mr-2" />
-                    <SelectValue placeholder="Filter by status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Statuses</SelectItem>
-                    {REQUEST_STATUSES.map((status) => (
-                      <SelectItem key={status.value} value={status.value}>
-                        {status.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="w-full sm:w-48">
+                  <Filter className="w-4 h-4 mr-2" />
+                  <SelectValue placeholder="Filter by status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Statuses</SelectItem>
+                  {REQUEST_STATUSES.map(status => (
+                    <SelectItem key={status.value} value={status.value}>
+                      {status.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </CardContent>
         </Card>
 
-        {/* Results */}
-        <Card ref={printRef}>
-          {/* Print Header - Only visible when printing */}
-          <div className="hidden print:block px-6 py-4 border-b-2 border-gray-300">
-            <div className="flex items-center gap-4">
-              <img src="/shpd-logo.png" alt="SHPD" className="w-16 h-20 object-contain" />
-              <div className="flex-1">
-                <h1 className="text-xl font-bold">Shaker Heights Police Department</h1>
-                <p className="text-sm text-gray-600">Records Division - Request Report</p>
-                <p className="text-xs text-gray-500 mt-1">3355 Lee Road, Shaker Heights, OH 44120 | (216) 491-1200</p>
-              </div>
-              <div className="text-right text-sm text-gray-600">
-                <p>Generated: {new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}</p>
-                <p className="text-xs mt-1">{getFilterDescription()}</p>
-              </div>
-            </div>
-          </div>
-
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <div>
-                <CardTitle className="print:text-lg">Requests</CardTitle>
-                <CardDescription className="print:text-sm print:text-gray-600">
-                  {requestsQuery.isLoading ? (
-                    "Loading..."
-                  ) : (
-                    `Showing ${requests.length} of ${total} requests`
-                  )}
-                </CardDescription>
-              </div>
-              <div className="flex items-center gap-2 print:hidden">
-                <Button 
-                  variant="outline" 
-                  size="sm" 
-                  onClick={handlePrint}
-                  disabled={requests.length === 0}
-                >
-                  <Printer className="w-4 h-4 mr-2" />
-                  Print
-                </Button>
-                <Button 
-                  variant="outline" 
-                  size="sm" 
-                  onClick={handleExportCSV}
-                  disabled={requests.length === 0 || isExporting}
-                >
-                  {isExporting ? (
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  ) : (
-                    <Download className="w-4 h-4 mr-2" />
-                  )}
-                  Export CSV
-                </Button>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
+        {/* Results Table */}
+        <Card>
+          <CardContent className="p-0">
             {requestsQuery.isLoading ? (
-              <div className="space-y-4 print:hidden">
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <div key={i} className="flex items-center gap-4 py-3 border-b">
-                    <Skeleton className="h-4 w-32" />
-                    <Skeleton className="h-4 w-48" />
-                    <Skeleton className="h-4 w-24" />
-                    <Skeleton className="h-6 w-20 ml-auto" />
-                  </div>
+              <div className="p-6 space-y-4">
+                {[...Array(5)].map((_, i) => (
+                  <Skeleton key={i} className="h-12 w-full" />
                 ))}
               </div>
             ) : requests.length === 0 ? (
-              <div className="text-center py-12 text-muted-foreground print:hidden">
-                <FileText className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                <p className="text-lg font-medium">No requests found</p>
-                <p className="text-sm">Try adjusting your search or filter criteria</p>
+              <div className="p-12 text-center">
+                <FileText className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+                <h3 className="text-lg font-medium mb-2">No requests found</h3>
+                <p className="text-muted-foreground">
+                  {debouncedSearch || statusFilter !== "all" 
+                    ? "Try adjusting your filters" 
+                    : "No requests have been submitted yet"}
+                </p>
               </div>
             ) : (
-              <>
-                {/* Desktop Table */}
-                <div className="hidden md:block overflow-x-auto print:block">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="print:border-b-2 print:border-gray-300">
-                        <TableHead className="print:text-xs print:font-bold print:text-gray-700">Request #</TableHead>
-                        <TableHead className="print:text-xs print:font-bold print:text-gray-700">Requester</TableHead>
-                        <TableHead className="print:text-xs print:font-bold print:text-gray-700">Case Type</TableHead>
-                        <TableHead className="print:text-xs print:font-bold print:text-gray-700">Incident Date</TableHead>
-                        <TableHead className="print:text-xs print:font-bold print:text-gray-700">Submitted</TableHead>
-                        <TableHead className="print:text-xs print:font-bold print:text-gray-700">Status</TableHead>
-                        <TableHead className="text-right print:hidden">Actions</TableHead>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-12 print:hidden">
+                        <Checkbox 
+                          checked={selectedIds.length === requests.length && requests.length > 0}
+                          onCheckedChange={handleSelectAll}
+                        />
+                      </TableHead>
+                      <TableHead>Request #</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Requester</TableHead>
+                      <TableHead className="hidden md:table-cell">Case Type</TableHead>
+                      <TableHead className="hidden lg:table-cell">Incident Date</TableHead>
+                      <TableHead className="hidden xl:table-cell">Delivery</TableHead>
+                      <TableHead className="print:hidden">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {requests.map((request) => (
+                      <TableRow key={request.id}>
+                        <TableCell className="print:hidden">
+                          <Checkbox 
+                            checked={selectedIds.includes(request.id)}
+                            onCheckedChange={() => handleSelectOne(request.id)}
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-sm">{request.requestNumber}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell>{getStatusBadge(request.status)}</TableCell>
+                        <TableCell>
+                          <div>
+                            <div className="font-medium">{request.fullName}</div>
+                            <div className="text-sm text-muted-foreground">{request.email}</div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="hidden md:table-cell">
+                          {CASE_TYPES.find(c => c.value === request.caseType)?.label || request.caseType}
+                        </TableCell>
+                        <TableCell className="hidden lg:table-cell">
+                          {new Date(request.incidentDate).toLocaleDateString()}
+                        </TableCell>
+                        <TableCell className="hidden xl:table-cell capitalize">
+                          {request.deliveryMethod}
+                        </TableCell>
+                        <TableCell className="print:hidden">
+                          <Link href={`/staff/requests/${request.id}`}>
+                            <Button variant="ghost" size="sm">
+                              <Eye className="w-4 h-4 mr-1" />
+                              View
+                            </Button>
+                          </Link>
+                        </TableCell>
                       </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {requests.map((request) => (
-                        <TableRow key={request.id} className="print:border-b print:border-gray-200">
-                          <TableCell className="font-mono text-sm print:text-xs print:py-2">
-                            {request.requestNumber}
-                          </TableCell>
-                          <TableCell className="print:py-2">
-                            <div>
-                              <p className="font-medium print:text-xs">{request.fullName}</p>
-                              <p className="text-xs text-muted-foreground print:text-gray-500">{request.email}</p>
-                            </div>
-                          </TableCell>
-                          <TableCell className="print:text-xs print:py-2">{getCaseTypeLabel(request.caseType)}</TableCell>
-                          <TableCell className="print:text-xs print:py-2">{formatDate(request.incidentDate)}</TableCell>
-                          <TableCell className="print:text-xs print:py-2">{formatDate(request.createdAt)}</TableCell>
-                          <TableCell className="print:py-2">
-                            <span className="print:text-xs print:font-medium">
-                              {getStatusBadge(request.status)}
-                            </span>
-                          </TableCell>
-                          <TableCell className="text-right print:hidden">
-                            <Link href={`/staff/requests/${request.id}`}>
-                              <Button variant="ghost" size="sm">
-                                <Eye className="w-4 h-4 mr-1" />
-                                View
-                              </Button>
-                            </Link>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-
-                {/* Mobile Cards */}
-                <div className="md:hidden space-y-4 print:hidden">
-                  {requests.map((request) => (
-                    <Link key={request.id} href={`/staff/requests/${request.id}`}>
-                      <div className="p-4 border rounded-lg hover:bg-muted/50 transition-colors">
-                        <div className="flex items-start justify-between mb-2">
-                          <p className="font-mono text-sm font-medium">{request.requestNumber}</p>
-                          {getStatusBadge(request.status)}
-                        </div>
-                        <p className="font-medium">{request.fullName}</p>
-                        <p className="text-sm text-muted-foreground">{request.email}</p>
-                        <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
-                          <span className="flex items-center gap-1">
-                            <FileText className="w-3 h-3" />
-                            {getCaseTypeLabel(request.caseType)}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Calendar className="w-3 h-3" />
-                            {formatDate(request.createdAt)}
-                          </span>
-                        </div>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-
-                {/* Pagination */}
-                {totalPages > 1 && (
-                  <div className="flex items-center justify-between mt-6 pt-4 border-t print:hidden">
-                    <p className="text-sm text-muted-foreground">
-                      Page {page + 1} of {totalPages}
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setPage(p => Math.max(0, p - 1))}
-                        disabled={page === 0}
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                        Previous
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
-                        disabled={page >= totalPages - 1}
-                      >
-                        Next
-                        <ChevronRight className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             )}
           </CardContent>
-
-          {/* Print Footer */}
-          <div className="hidden print:block px-6 py-3 border-t-2 border-gray-200 text-center">
-            <p className="text-xs text-gray-500">
-              This report is confidential and intended for authorized personnel only.
-            </p>
-            <p className="text-xs text-gray-500 mt-1">
-              Page 1 of 1 | Generated by SHPD Records Management System
-            </p>
-          </div>
         </Card>
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between mt-4 print:hidden">
+            <p className="text-sm text-muted-foreground">
+              Showing {page * pageSize + 1} - {Math.min((page + 1) * pageSize, total)} of {total} requests
+            </p>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage(p => Math.max(0, p - 1))}
+                disabled={page === 0}
+              >
+                <ChevronLeft className="w-4 h-4" />
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
+                disabled={page >= totalPages - 1}
+              >
+                Next
+                <ChevronRight className="w-4 h-4" />
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* Print Footer */}
+        <div className="hidden print:block mt-8 pt-4 border-t text-center text-sm text-muted-foreground">
+          <p>Shaker Heights Police Department - Records Division</p>
+          <p>3355 Lee Road, Shaker Heights, OH 44120 | (216) 491-1200</p>
+        </div>
       </div>
+
+      {/* Bulk Update Dialog */}
+      <Dialog open={bulkDialogOpen} onOpenChange={setBulkDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Bulk Status Update</DialogTitle>
+            <DialogDescription>
+              Update the status of {selectedIds.length} selected request(s). This will send email notifications to all requesters.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">New Status</label>
+              <Select value={bulkStatus} onValueChange={setBulkStatus}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {REQUEST_STATUSES.map(status => (
+                    <SelectItem key={status.value} value={status.value}>
+                      {status.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Notes (Optional)</label>
+              <Textarea
+                placeholder="Add notes about this status change..."
+                value={bulkNotes}
+                onChange={(e) => setBulkNotes(e.target.value)}
+                rows={3}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBulkDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleBulkUpdate} 
+              disabled={bulkUpdateMutation.isPending}
+            >
+              {bulkUpdateMutation.isPending ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : null}
+              Update {selectedIds.length} Request(s)
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </DashboardLayout>
   );
 }

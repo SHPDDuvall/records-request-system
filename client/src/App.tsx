@@ -10,6 +10,7 @@ import StaffDashboard from "./pages/StaffDashboard";
 import StaffRequests from "./pages/StaffRequests";
 import RequestDetail from "./pages/RequestDetail";
 import StaffAssignments from "./pages/StaffAssignments";
+import Reports from "./pages/Reports";
 
 function Router() {
   return (
@@ -25,6 +26,7 @@ function Router() {
       <Route path="/staff/requests" component={StaffRequests} />
       <Route path="/staff/requests/:id" component={RequestDetail} />
       <Route path="/staff/assignments" component={StaffAssignments} />
+      <Route path="/staff/reports" component={Reports} />
       
       {/* Fallback */}
       <Route path="/404" component={NotFound} />

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation, useParams } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import { 
   ArrowLeft, User, Mail, Phone, MapPin, Calendar, FileText, 
   Truck, Clock, Video, MessageSquare, Plus, Check, Loader2,
-  AlertCircle, Edit, Save, Printer
+  AlertCircle, Edit, Save, Printer, Upload, Download, Trash2, File
 } from "lucide-react";
 import { Link } from "wouter";
 import { REQUEST_STATUSES, CASE_TYPES, DELIVERY_METHODS, VIDEO_TYPES, RELATIONSHIP_OPTIONS } from "../../../shared/constants";
@@ -35,6 +35,9 @@ export default function RequestDetail() {
   const [estimatedDate, setEstimatedDate] = useState("");
   const [newNote, setNewNote] = useState("");
   const [isAddingNote, setIsAddingNote] = useState(false);
+  const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const [fileDescription, setFileDescription] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const requestId = parseInt(params.id || "0");
 
@@ -74,6 +77,30 @@ export default function RequestDetail() {
     },
     onError: (error) => {
       toast.error(error.message || "Failed to add note");
+    },
+  });
+
+  const uploadFileMutation = trpc.staff.uploadFile.useMutation({
+    onSuccess: () => {
+      toast.success("File uploaded successfully");
+      utils.staff.getRequestDetails.invalidate({ id: requestId });
+      setFileDescription("");
+      setIsUploadingFile(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    },
+    onError: (error) => {
+      toast.error(error.message || "Failed to upload file");
+      setIsUploadingFile(false);
+    },
+  });
+
+  const deleteFileMutation = trpc.staff.deleteFile.useMutation({
+    onSuccess: () => {
+      toast.success("File deleted");
+      utils.staff.getRequestDetails.invalidate({ id: requestId });
+    },
+    onError: (error) => {
+      toast.error(error.message || "Failed to delete file");
     },
   });
 
@@ -161,6 +188,55 @@ export default function RequestDetail() {
       note: newNote,
       isInternal: true,
     });
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Check file size (max 10MB)
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("File size must be less than 10MB");
+      return;
+    }
+
+    setIsUploadingFile(true);
+
+    try {
+      // Convert file to base64
+      const reader = new FileReader();
+      reader.onload = () => {
+        const base64 = (reader.result as string).split(',')[1];
+        uploadFileMutation.mutate({
+          requestId,
+          fileName: file.name,
+          fileData: base64,
+          fileType: file.type || 'application/octet-stream',
+          fileSize: file.size,
+          description: fileDescription || undefined,
+        });
+      };
+      reader.onerror = () => {
+        toast.error("Failed to read file");
+        setIsUploadingFile(false);
+      };
+      reader.readAsDataURL(file);
+    } catch (error) {
+      toast.error("Failed to upload file");
+      setIsUploadingFile(false);
+    }
+  };
+
+  const handleDeleteFile = (fileId: number) => {
+    if (confirm("Are you sure you want to delete this file?")) {
+      deleteFileMutation.mutate({ id: fileId, requestId });
+    }
+  };
+
+  const formatFileSize = (bytes: number) => {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
   };
 
   const InfoRow = ({ icon: Icon, label, value }: { icon: any; label: string; value: string | React.ReactNode }) => (
@@ -396,6 +472,80 @@ export default function RequestDetail() {
                   </div>
                 ) : (
                   <p className="text-sm text-muted-foreground text-center py-4">No notes yet</p>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* File Attachments */}
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="flex items-center gap-2">
+                    <File className="w-5 h-5" />
+                    File Attachments
+                  </CardTitle>
+                  <div className="print:hidden">
+                    <input
+                      type="file"
+                      ref={fileInputRef}
+                      onChange={handleFileUpload}
+                      className="hidden"
+                      accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.gif"
+                    />
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={isUploadingFile || uploadFileMutation.isPending}
+                    >
+                      {(isUploadingFile || uploadFileMutation.isPending) ? (
+                        <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                      ) : (
+                        <Upload className="w-4 h-4 mr-1" />
+                      )}
+                      Upload File
+                    </Button>
+                  </div>
+                </div>
+                <CardDescription>Upload completed reports or supporting documents (max 10MB)</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {request.attachments && request.attachments.length > 0 ? (
+                  <div className="space-y-3">
+                    {request.attachments.map((file) => (
+                      <div key={file.id} className="flex items-center justify-between p-3 border rounded-lg">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <File className="w-8 h-8 text-muted-foreground flex-shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium truncate">{file.fileName}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {formatFileSize(file.fileSize)} • {file.uploadedBy} • {formatDateTime(file.createdAt)}
+                            </p>
+                            {file.description && (
+                              <p className="text-xs text-muted-foreground mt-1">{file.description}</p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 print:hidden">
+                          <a href={file.fileUrl} target="_blank" rel="noopener noreferrer">
+                            <Button variant="ghost" size="sm">
+                              <Download className="w-4 h-4" />
+                            </Button>
+                          </a>
+                          <Button 
+                            variant="ghost" 
+                            size="sm" 
+                            onClick={() => handleDeleteFile(file.id)}
+                            disabled={deleteFileMutation.isPending}
+                          >
+                            <Trash2 className="w-4 h-4 text-destructive" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground text-center py-4">No files attached yet</p>
                 )}
               </CardContent>
             </Card>
