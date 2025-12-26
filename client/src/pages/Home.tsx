@@ -54,14 +54,14 @@ export default function Home() {
             <TabsList className="h-auto p-0 bg-transparent border-0 gap-8">
               <TabsTrigger 
                 value="form" 
-                className="py-4 px-1 rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none font-medium"
+                className="py-4 px-1 rounded-none border-0 border-b-2 border-b-transparent data-[state=active]:border-b-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none font-medium"
               >
                 <FileText className="w-4 h-4 mr-2" />
                 Submit New Request
               </TabsTrigger>
               <TabsTrigger 
                 value="status" 
-                className="py-4 px-1 rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none font-medium"
+                className="py-4 px-1 rounded-none border-0 border-b-2 border-b-transparent data-[state=active]:border-b-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none font-medium"
               >
                 <Search className="w-4 h-4 mr-2" />
                 Check Request Status

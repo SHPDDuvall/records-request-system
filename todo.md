@@ -31,3 +31,7 @@
 - [x] Vitest tests for request submission
 - [x] Vitest tests for status lookup
 - [x] Vitest tests for staff operations
+
+
+## Bug Fixes
+- [x] Fix tab styling to only show bottom border when active (not sides or top)
